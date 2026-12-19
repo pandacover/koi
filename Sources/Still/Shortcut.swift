@@ -3,10 +3,17 @@ import Carbon.HIToolbox
 
 @MainActor
 final class Shortcut {
-    private struct Registration {
+    @MainActor
+    private final class Registration {
         let id: EventHotKeyID
         let key: EventHotKeyRef
         let handler: EventHandlerRef
+
+        init(id: EventHotKeyID, key: EventHotKeyRef, handler: EventHandlerRef) {
+            self.id = id
+            self.key = key
+            self.handler = handler
+        }
 
         func remove() {
             UnregisterEventHotKey(key)
@@ -70,7 +77,7 @@ final class Shortcut {
     deinit {
         guard let registration else { return }
         if Thread.isMainThread {
-            registration.remove()
+            MainActor.assumeIsolated { registration.remove() }
         } else {
             DispatchQueue.main.async { registration.remove() }
         }
