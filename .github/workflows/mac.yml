@@ -1,0 +1,52 @@
+name: Still for macOS
+on:
+  pull_request:
+  push:
+    branches: [main, master]
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Test Swift package
+        run: swift test
+      - name: Package and verify universal app
+        run: |
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then export STILL_VERSION="${GITHUB_REF_NAME#v}"; fi
+          bash Scripts/build.sh --universal
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Still-macOS
+          path: |
+            dist/Still.zip
+            dist/SHA256SUMS.txt
+          if-no-files-found: error
+
+  release:
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: Still-macOS
+      - name: Publish tagged build
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sha256sum -c SHA256SUMS.txt
+          gh release create "$GITHUB_REF_NAME" Still.zip SHA256SUMS.txt \
+            --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes \
+            --title "Still $GITHUB_REF_NAME" \
+            --notes "For macOS 14 or later on Apple silicon and Intel. This build is ad hoc signed and has not been notarized. macOS may block opening it."
